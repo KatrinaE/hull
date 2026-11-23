@@ -80,6 +80,7 @@ Twenty-three flags:
 | `--no-boot-assets` | off | do not fall back to the published boot assets when the image carries no kernel |
 | `--env`, `-e <spec>` | | `KEY=VALUE`, or a bare `KEY` to inherit it from the host without putting the value in argv. Repeatable |
 | `--add-host <host:ip>` | | add an entry to the guest's `/etc/hosts`. Repeatable |
+| `--ulimit <name=soft[:hard]>` | the kernel's, `1024:4096` for `nofile` | set a guest resource limit, Docker's names and syntax: `nofile=65536:65536`. A value is a number, `unlimited` or `-1`; a missing hard limit equals the soft one; `nofile` stops at 1048576. Repeatable. Container images only: the boot initrd's `urunit` sets the limits on PID 1, so the exec agent and the application inherit them. An initrd whose `urunit` predates this gets a warning and keeps the kernel's limits. macOS only: on Linux urunc builds the guest's initrd, and passing limits there is urunc-dev/urunc#312 |
 | `--stop-grace <secs>` | 10 | seconds `vz-runner` waits for the guest to answer a stop request before forcing. **No effect on `qemu`** |
 | `--wait-ip` | off | with `--detach` and NAT networking, wait for the DHCP lease and record the IP before returning |
 | `--gateway-sock <path>` | | join the user-mode gateway at this control socket. Works on all three backends |

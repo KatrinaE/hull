@@ -104,6 +104,10 @@ func runCommand() *cli.Command {
 				Name:  "add-host",
 				Usage: "add an entry to the guest's /etc/hosts (host:ip, repeatable)",
 			},
+			&cli.StringSliceFlag{
+				Name:  "ulimit",
+				Usage: "set a guest resource limit: NAME=SOFT[:HARD], e.g. nofile=65536:65536 (repeatable; container images only). Unset limits keep the kernel's, 1024:4096 for nofile",
+			},
 			&cli.IntFlag{
 				Name:  "stop-grace",
 				Value: 10,
@@ -182,6 +186,10 @@ func runInstance(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	addHosts := cmd.StringSlice("add-host")
+	ulimits, err := parseUlimits(cmd.StringSlice("ulimit"))
+	if err != nil {
+		return err
+	}
 	gatewaySock := cmd.String("gateway-sock")
 	gatewayIP := cmd.String("gateway-cidr")
 	if (gatewaySock == "") != (gatewayIP == "") {
@@ -551,6 +559,12 @@ func runInstance(ctx context.Context, cmd *cli.Command) error {
 	containerBoot := annotationOverrides[ociclient.BootKernelAnnotation] != "" ||
 		annotationOverrides[ociclient.BootInitrdAnnotation] != ""
 	unikernelType, unikernelTypeDeclared := unikernelFamily(ociSpec.Annotations, containerBoot)
+	// Only the generic boot initrd's urunit reads /urunc-rlimits. A unikernel
+	// or an image that brings its own init would boot with the limits
+	// silently unchanged.
+	if len(ulimits) > 0 && !containerBoot {
+		return errors.New("--ulimit applies only to container images booted with the generic boot initrd")
+	}
 
 	// Create VMM instance
 	vmm, err := hypervisors.NewVMM(vmmType, uruncCfg.Monitors)
@@ -1093,6 +1107,14 @@ exec %s "$@"
 		if rosetta {
 			if err := initrd.AddFileToInitrd(initrdPath, "true\n", "/urunc-rosetta"); err != nil {
 				return fmt.Errorf("enable Rosetta in boot initrd: %w", err)
+			}
+		}
+		if len(ulimits) > 0 {
+			if data, err := os.ReadFile(initrdPath); err == nil && !initrdReadsRlimits(data) {
+				log.Warnf("--ulimit has no effect with this boot initrd: its urunit predates /urunc-rlimits, so the guest keeps the kernel's limits")
+			}
+			if err := initrd.AddFileToInitrd(initrdPath, rlimitsFile(ulimits), "/urunc-rlimits"); err != nil {
+				return fmt.Errorf("add resource limits to boot initrd: %w", err)
 			}
 		}
 	}
