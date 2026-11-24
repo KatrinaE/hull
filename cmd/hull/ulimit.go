@@ -16,8 +16,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -145,4 +147,20 @@ func rlimText(v uint64) string {
 // effect; the name appears in the binary of every urunit that reads it.
 func initrdReadsRlimits(initrd []byte) bool {
 	return bytes.Contains(initrd, []byte("/urunc-rlimits"))
+}
+
+// checkInitrdRlimits refuses --ulimit with a boot initrd whose urunit predates
+// /urunc-rlimits. Such a guest boots with the kernel's limits, and a warning
+// would not say so: brig, like any caller that keeps hull's output only when a
+// run fails, never shows it. Run it before the file is added to the initrd.
+func checkInitrdRlimits(initrdPath string) error {
+	data, err := os.ReadFile(initrdPath)
+	if err != nil {
+		return fmt.Errorf("--ulimit: read the boot initrd to check its urunit: %w", err)
+	}
+	if !initrdReadsRlimits(data) {
+		return errors.New("--ulimit: this boot initrd's urunit predates /urunc-rlimits, so the guest would keep the kernel's limits; " +
+			"boot with an initrd whose urunit reads /urunc-rlimits, or drop --ulimit")
+	}
+	return nil
 }

@@ -1110,8 +1110,9 @@ exec %s "$@"
 			}
 		}
 		if len(ulimits) > 0 {
-			if data, err := os.ReadFile(initrdPath); err == nil && !initrdReadsRlimits(data) {
-				log.Warnf("--ulimit has no effect with this boot initrd: its urunit predates /urunc-rlimits, so the guest keeps the kernel's limits")
+			// Before the file is added: its own name would satisfy the check.
+			if err := checkInitrdRlimits(initrdPath); err != nil {
+				return err
 			}
 			if err := initrd.AddFileToInitrd(initrdPath, rlimitsFile(ulimits), "/urunc-rlimits"); err != nil {
 				return fmt.Errorf("add resource limits to boot initrd: %w", err)

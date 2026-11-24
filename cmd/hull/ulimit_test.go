@@ -15,6 +15,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -82,5 +84,26 @@ func TestInitrdReadsRlimits(t *testing.T) {
 	}
 	if initrdReadsRlimits([]byte("...\x00/urunc-epoch\x00...")) {
 		t.Error("an initrd without /urunc-rlimits was taken as reading it")
+	}
+}
+
+func TestCheckInitrdRlimits(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	if err := checkInitrdRlimits(write("new", "...\x00/urunc-rlimits\x00...")); err != nil {
+		t.Errorf("an initrd whose urunit reads /urunc-rlimits: %v", err)
+	}
+	err := checkInitrdRlimits(write("old", "...\x00/urunc-epoch\x00..."))
+	if err == nil || !strings.Contains(err.Error(), "predates /urunc-rlimits") {
+		t.Errorf("an initrd whose urunit predates /urunc-rlimits: error = %v, want a refusal naming the file", err)
+	}
+	if err := checkInitrdRlimits(filepath.Join(dir, "missing")); err == nil {
+		t.Error("an initrd that cannot be read was accepted")
 	}
 }
